@@ -324,8 +324,6 @@ let
       features = lib.foldl' lib.recursiveUpdate enabled (
         map (o: lib.setAttrByPath (lib.tail o.loc) true) optIns
       );
-      ## A stand-in for `sway.useGlobalBar`, as tessera has no bar feature
-      home.globals.apps.bar = "bar";
     };
 
   perPlatform =
