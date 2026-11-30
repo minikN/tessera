@@ -7,7 +7,7 @@ mkFeature {
   name = "keyboard";
 
   doc = {
-    summary = "Keyboard layout for the console, X11 and Wayland";
+    summary = "Keyboard configuration for the console, X11 and Wayland";
     description = ''
       `layout` sets the XKB layout, variant and options: by default a US layout
       with Caps Lock as an additional Control key (`ctrl:nocaps`). The layout
