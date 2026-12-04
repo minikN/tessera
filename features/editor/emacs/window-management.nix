@@ -62,9 +62,9 @@ mkFeature {
     description = ''
       Where Emacs shows a buffer normally depends on whoever displays it. This
       feature assigns buffers to a configurable set of side windows, and every
-      buffer that belongs to one always appears there. It only writes rules
-      for Emacs' own `display-buffer-alist` and side windows, plus commands to
-      work with them.
+      buffer that belongs to one always appears there. It writes rules for
+      Emacs' own `display-buffer-alist` and side windows, provides commands to
+      work with them, and configures menu popups.
 
       By default there are four side windows. Left and right span the full
       height of the frame; the bottom ones sit between them:
@@ -85,6 +85,11 @@ mkFeature {
       - **Customize:** the layout is the default of
         `tessera-window-management-windows`; changes saved with
         `M-x customize` take precedence
+
+      Which-key and Transient menus use posframes instead of side windows, so
+      they leave the main frame's window layout unchanged. Both are centered
+      horizontally 100 pixels below the current frame's top and use the same
+      default font, border width and faces. Closing a menu hides its posframe.
 
       With the keymaps feature, the commands live under `C-c w`. Each window
       has a key, by default following its position on screen: `h` left, `j`
@@ -204,9 +209,23 @@ mkFeature {
         name = "tessera-window-management";
         summary = "Predictable buffer display in side windows";
 
+        elispPackages =
+          epkgs: with epkgs; [
+            which-key-posframe
+            transient-posframe
+          ];
+
         config = # elisp
           ''
             (require 'seq)
+
+            (declare-function posframe-poshandler-frame-top-center "posframe")
+
+            (defun tessera-window-management--popup-position (info)
+              "Center a popup horizontally, 100 pixels below the frame's top.
+            INFO is the frame information supplied by posframe."
+              (let ((position (posframe-poshandler-frame-top-center info)))
+                (cons (car position) (+ (cdr position) 100))))
 
             (defgroup tessera-window-management nil
               "Predictable buffer display in side windows."
@@ -487,6 +506,16 @@ mkFeature {
           ''
             (setopt window-sides-vertical t
                     switch-to-buffer-obey-display-actions t)
+            (with-eval-after-load 'which-key
+              (require 'which-key-posframe)
+              (setopt which-key-posframe-poshandler
+                      #'tessera-window-management--popup-position)
+              (which-key-posframe-mode 1))
+            (with-eval-after-load 'transient
+              (require 'transient-posframe)
+              (setopt transient-posframe-poshandler
+                      #'tessera-window-management--popup-position)
+              (transient-posframe-mode 1))
             (tessera-window-management-mode 1)
             (with-eval-after-load 'tessera-keymaps
               (keymap-set mode-specific-map "${cfg.key}" (cons "windows" tessera-window-management-map)))
