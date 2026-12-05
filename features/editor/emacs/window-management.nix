@@ -86,10 +86,12 @@ mkFeature {
         `tessera-window-management-windows`; changes saved with
         `M-x customize` take precedence
 
-      Which-key and Transient menus use posframes instead of side windows, so
-      they leave the main frame's window layout unchanged. Both are centered
-      horizontally 100 pixels below the current frame's top and use the same
-      default font, border width and faces. Closing a menu hides its posframe.
+      By default, Which-key and Transient menus temporarily hide the bottom side
+      windows, leaving the full width for the menu. The previous window layout
+      returns when the menu closes; the side windows' buffers remain alive.
+      Set `usePosframeForPopups` to instead show both kinds of menu in posframes,
+      centered horizontally 100 pixels below the current frame's top. Posframes
+      leave the main frame's window layout unchanged.
 
       With the keymaps feature, the commands live under `C-c w`. Each window
       has a key, by default following its position on screen: `h` left, `j`
@@ -136,6 +138,11 @@ mkFeature {
       type = types.number;
       default = 0.5;
       description = "Default of `tessera-window-management-focus-size`";
+    };
+    usePosframeForPopups = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Whether Which-key and Transient use posframes instead of temporarily hiding bottom side windows";
     };
     key = mkOption {
       type = types.str;
@@ -210,7 +217,9 @@ mkFeature {
         summary = "Predictable buffer display in side windows";
 
         elispPackages =
-          epkgs: with epkgs; [
+          epkgs:
+          with epkgs;
+          lib.optionals cfg.usePosframeForPopups [
             which-key-posframe
             transient-posframe
           ];
@@ -219,13 +228,21 @@ mkFeature {
           ''
             (require 'seq)
 
-            (declare-function posframe-poshandler-frame-top-center "posframe")
+            ${lib.optionalString cfg.usePosframeForPopups ''
+              (declare-function posframe-poshandler-frame-top-center "posframe")
 
-            (defun tessera-window-management--popup-position (info)
-              "Center a popup horizontally, 100 pixels below the frame's top.
-            INFO is the frame information supplied by posframe."
-              (let ((position (posframe-poshandler-frame-top-center info)))
-                (cons (car position) (+ (cdr position) 100))))
+              (defun tessera-window-management--popup-position (info)
+                "Center a popup horizontally, 100 pixels below the frame's top.
+              INFO is the frame information supplied by posframe."
+                (let ((position (posframe-poshandler-frame-top-center info)))
+                  (cons (car position) (+ (cdr position) 100))))
+            ''}
+
+            (declare-function which-key--show-popup "which-key")
+            (declare-function which-key--hide-popup-ignore-command "which-key")
+            (declare-function transient--show "transient")
+            (declare-function transient--delete-window "transient")
+            (defvar transient--window)
 
             (defgroup tessera-window-management nil
               "Predictable buffer display in side windows."
@@ -264,6 +281,64 @@ mkFeature {
               "Size of a focused side window, as a fraction of the frame.
             Width for left and right windows, height for top and bottom ones."
               :type 'number)
+
+            (defvar tessera-window-management--popup-states nil
+              "Alist of (FRAME CONFIGURATION . OWNERS) for visible menu popups.")
+
+            (defun tessera-window-management--popup-suspend (owner)
+              "Hide bottom side windows before showing OWNER's menu popup.
+            Save the selected frame's layout unless another popup already saved it."
+              (let* ((frame (selected-frame))
+                     (state (assq frame tessera-window-management--popup-states)))
+                (if state
+                    (unless (memq owner (cddr state))
+                      (setcdr (cdr state) (cons owner (cddr state))))
+                  (let ((configuration (current-window-configuration)))
+                    (dolist (window (window-list nil 'nomini))
+                      (when (eq (window-parameter window 'window-side) 'bottom)
+                        (delete-window window)))
+                    (push (list frame configuration owner)
+                          tessera-window-management--popup-states)))))
+
+            (defun tessera-window-management--popup-resume (owner)
+              "Restore the selected frame's layout after OWNER's popup closes.
+            Keep waiting while another popup still owns the saved layout."
+              (when-let* ((state (assq (selected-frame)
+                                       tessera-window-management--popup-states)))
+                (setcdr (cdr state) (delq owner (cddr state)))
+                (unless (cddr state)
+                  (setq tessera-window-management--popup-states
+                        (delq state tessera-window-management--popup-states))
+                  (set-window-configuration (cadr state)))))
+
+            (defun tessera-window-management--which-key-show (function &rest arguments)
+              "Show which-key with FUNCTION and ARGUMENTS after hiding bottom windows."
+              (tessera-window-management--popup-suspend 'which-key)
+              (let (window)
+                (unwind-protect
+                    (setq window (apply function arguments))
+                  (unless (window-live-p window)
+                    (tessera-window-management--popup-resume 'which-key)))))
+
+            (defun tessera-window-management--which-key-hide (function &rest arguments)
+              "Hide which-key with FUNCTION and ARGUMENTS, then restore the layout."
+              (unwind-protect
+                  (apply function arguments)
+                (tessera-window-management--popup-resume 'which-key)))
+
+            (defun tessera-window-management--transient-show (function)
+              "Show Transient with FUNCTION after hiding bottom side windows."
+              (tessera-window-management--popup-suspend 'transient)
+              (unwind-protect
+                  (funcall function)
+                (unless (window-live-p transient--window)
+                  (tessera-window-management--popup-resume 'transient))))
+
+            (defun tessera-window-management--transient-hide (function)
+              "Delete Transient's window with FUNCTION, then restore the layout."
+              (unwind-protect
+                  (funcall function)
+                (tessera-window-management--popup-resume 'transient)))
 
             (defvar-keymap tessera-window-management-map
               :doc "Keymap of window commands; window keys come from each window's `:key'.")
@@ -506,16 +581,30 @@ mkFeature {
           ''
             (setopt window-sides-vertical t
                     switch-to-buffer-obey-display-actions t)
-            (with-eval-after-load 'which-key
-              (require 'which-key-posframe)
-              (setopt which-key-posframe-poshandler
-                      #'tessera-window-management--popup-position)
-              (which-key-posframe-mode 1))
-            (with-eval-after-load 'transient
-              (require 'transient-posframe)
-              (setopt transient-posframe-poshandler
-                      #'tessera-window-management--popup-position)
-              (transient-posframe-mode 1))
+            ${lib.optionalString (!cfg.usePosframeForPopups) ''
+              (with-eval-after-load 'which-key
+                (advice-add 'which-key--show-popup :around
+                            #'tessera-window-management--which-key-show)
+                (advice-add 'which-key--hide-popup-ignore-command :around
+                            #'tessera-window-management--which-key-hide))
+              (with-eval-after-load 'transient
+                (advice-add 'transient--show :around
+                            #'tessera-window-management--transient-show)
+                (advice-add 'transient--delete-window :around
+                            #'tessera-window-management--transient-hide))
+            ''}
+            ${lib.optionalString cfg.usePosframeForPopups ''
+              (with-eval-after-load 'which-key
+                (require 'which-key-posframe)
+                (setopt which-key-posframe-poshandler
+                        #'tessera-window-management--popup-position)
+                (which-key-posframe-mode 1))
+              (with-eval-after-load 'transient
+                (require 'transient-posframe)
+                (setopt transient-posframe-poshandler
+                        #'tessera-window-management--popup-position)
+                (transient-posframe-mode 1))
+            ''}
             (tessera-window-management-mode 1)
             (with-eval-after-load 'tessera-keymaps
               (keymap-set mode-specific-map "${cfg.key}" (cons "windows" tessera-window-management-map)))

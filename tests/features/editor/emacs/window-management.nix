@@ -1,7 +1,7 @@
 { platform, emacsCheck, ... }:
 
 {
-  popup-frames = emacsCheck {
+  popup-layout = emacsCheck {
     inherit platform;
     features = {
       git.enable = true;
@@ -9,6 +9,89 @@
         enable = true;
         keymaps.enable = true;
         window-management.enable = true;
+      };
+    };
+    script = # elisp
+      ''
+        (require 'tessera-window-management)
+        (require 'which-key)
+        (require 'magit)
+
+        (defun tessera-test-window-layout (frame)
+          "Return the selected window, widths and side-window roles in FRAME."
+          ;; Batch messages can change the echo area's height, so leave edges out.
+          (list (frame-selected-window frame)
+                (mapcar (lambda (window)
+                          (list window
+                                (window-total-width window)
+                                (window-parameter window 'window-side)
+                                (window-parameter window 'window-slot)))
+                        (window-list frame 'nomini))))
+
+        (defun tessera-test-check-popup (popup-window terminal layout)
+          "Check POPUP-WINDOW, hidden TERMINAL and restoration to LAYOUT."
+          (unless (window-live-p popup-window)
+            (error "The menu did not display a window"))
+          (unless (eq (window-parameter popup-window 'window-side) 'bottom)
+            (error "The menu did not use the bottom side window"))
+          (when (get-buffer-window terminal (selected-frame))
+            (error "The terminal remained visible below the menu"))
+          (when (seq-find (lambda (window)
+                            (and (not (eq window popup-window))
+                                 (eq (window-parameter window 'window-side) 'bottom)))
+                          (window-list nil 'nomini))
+            (error "Another bottom side window remained visible below the menu"))
+          (let ((current-layout (tessera-test-window-layout (selected-frame))))
+            (dolist (entry (cadr layout))
+              (unless (eq (nth 2 entry) 'bottom)
+                (unless (equal entry (assq (car entry) (cadr current-layout)))
+                  (error "The menu changed a non-bottom window"))))))
+
+        (let* ((original-frame (selected-frame))
+               (terminal (get-buffer-create "*tessera-window-management-test*")))
+          (unwind-protect
+              (progn
+                (with-current-buffer terminal (comint-mode))
+                (display-buffer terminal)
+                (let ((terminal-window (get-buffer-window terminal original-frame)))
+                  (unless (eq (window-parameter terminal-window 'window-side) 'bottom)
+                    (error "The test terminal did not use the bottom side window"))
+                  (select-window terminal-window)
+                  (let ((layout (tessera-test-window-layout original-frame)))
+                    (which-key--create-buffer-and-show (kbd "C-c"))
+                    (tessera-test-check-popup
+                     (get-buffer-window which-key--buffer original-frame)
+                     terminal layout)
+                    (which-key--hide-popup)
+                    (unless (equal layout (tessera-test-window-layout original-frame))
+                      (error "Hiding which-key did not restore the original layout"))
+
+                    (magit-dispatch)
+                    (tessera-test-check-popup transient--window terminal layout)
+                    (execute-kbd-macro (kbd "C-g"))
+                    (unless (equal layout (tessera-test-window-layout original-frame))
+                      (error "Quitting Transient did not restore the original layout")))))
+            (which-key--hide-popup-ignore-command)
+            (when (window-live-p transient--window)
+              (transient--delete-window))
+            (when (buffer-live-p terminal)
+              (kill-buffer terminal))))
+
+        (princ "Which-key and Transient temporarily replace bottom side windows\n")
+      '';
+  };
+
+  popup-frames = emacsCheck {
+    inherit platform;
+    features = {
+      git.enable = true;
+      emacs = {
+        enable = true;
+        keymaps.enable = true;
+        window-management = {
+          enable = true;
+          usePosframeForPopups = true;
+        };
       };
     };
     script = # elisp
