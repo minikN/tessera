@@ -128,7 +128,7 @@ These are evaluation checks, not full system builds. Failed assertions **and war
 Feature-specific tests go in `tests/features/<category>/<feature>.nix`, mirroring the feature path. They are discovered automatically and use:
 
 - `expect` for required assertion or warning messages;
-- `check` for a cleanly evaluating host plus custom assertions about system and home configuration;
+- `check` for a cleanly evaluating host plus custom assertions about system and home configuration, with an optional `script` function receiving those configurations for behavioral tests;
 - `emacsCheck` for building the host's final Emacs package and running a behavioral Elisp `script` in batch Emacs, started as Emacs starts: the generated `early-init.el`, the packages, the generated configuration, then the startup hooks.
 
 Use the `platform` argument passed to each feature test file for platform-neutral checks so they run on both Linux and macOS. Hard-code `platform = "nixos"` or `"darwin"` only for genuinely OS-specific checks. Discovery includes a check only when its declared platform matches the current flake system, so one OS never tries to realize the other's generated files. Prefer behavioral assertions over searching generated source for strings; package-selection assertions belong in `check`, while Emacs behavior belongs in `emacsCheck` or ERT.
@@ -140,7 +140,7 @@ Use the `platform` argument passed to each feature test file for platform-neutra
 - Exercise deferred configuration: load the library or open a buffer in the mode, so `with-eval-after-load` bodies and mode hooks run. Upstream packages (e.g. Evil Collection) often change settings only when a mode loads.
 - Test what can break: conditional logic, both sides of optional integrations (with and without the other feature), interactions between features, and fixed bugs as regression checks. Do not test a single unconditional setting or the behavior of upstream packages themselves.
 - Keep a check to one feature, in the test file of the feature implementing the behavior, and name it after that behavior. Do not repeat what `emacs-all` checks.
-- Use the cheapest check that can observe the behavior. `expect` and `check` only evaluate; every distinct feature set in an `emacsCheck` builds its own Emacs, so put a feature's behavioral checks that need the same features into one script.
+- Use the cheapest check that can observe the behavior. `expect` and `check` without a `script` only evaluate; a `check` script runs shell behavior without building Emacs. Every distinct feature set in an `emacsCheck` builds its own Emacs, so put a feature's behavioral checks that need the same features into one script.
 - Prefer public APIs to private (`--`) functions of upstream packages and to nixpkgs internals.
 - Make sure a new check fails without the change it tests.
 

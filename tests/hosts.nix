@@ -155,11 +155,13 @@ let
   ## A check named `name` that the host made of the other attributes (`features`
   ## and `home`, `nixos` or `darwin` modules) on `platform` evaluates cleanly
   ## and passes `assertions`: NixOS-style assertions about its system `config`
-  ## and the user's home-manager config `home`
+  ## and the user's home-manager config `home`. An optional `script` function
+  ## receives those configurations and returns a behavioral test script.
   check =
     {
       platform,
       assertions,
+      script ? null,
       ...
     }@spec:
     name:
@@ -167,16 +169,19 @@ let
       host = removeAttrs spec [
         "platform"
         "assertions"
+        "script"
       ];
       inherit ((mkHost platform host).systemConfig) config;
+      home = config.home-manager.users.${globals.user};
       failed = builtins.filter (a: !a.assertion) (assertions {
-        inherit config;
-        home = config.home-manager.users.${globals.user};
+        inherit config home;
       });
       problems = problemsOf config ++ map (a: a.message) failed;
     in
     if problems == [ ] then
-      pkgs.runCommandLocal "test-${name}" { } "touch $out"
+      pkgs.runCommandLocal "test-${name}" { } (
+        if script == null then "touch $out" else script { inherit config home; }
+      )
     else
       throw ''
         test host ${name}:
