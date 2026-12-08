@@ -1,5 +1,6 @@
 {
   lib,
+  pkgs,
   platform,
   check,
   emacsCheck,
@@ -347,10 +348,10 @@ in
               (error "Search results are not newest first:\n%s" text)))
 
           (with-temp-file capture
-            (insert "#!/bin/sh\n"
+            (insert "#!${pkgs.bash}/bin/bash\n"
                     (format "printf '%%s\\n' \"$@\" > %s\n"
                             (shell-quote-argument (expand-file-name "sendmail-args" temporary-file-directory)))
-                    (format "cat > %s\n"
+                    (format "${pkgs.coreutils}/bin/cat > %s\n"
                             (shell-quote-argument (expand-file-name "sent-message" temporary-file-directory)))))
           (set-file-modes capture #o700)
           (setq sendmail-program capture)

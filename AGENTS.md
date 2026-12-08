@@ -141,6 +141,7 @@ Use the `platform` argument passed to each feature test file for platform-neutra
 - Test what can break: conditional logic, both sides of optional integrations (with and without the other feature), interactions between features, and fixed bugs as regression checks. Do not test a single unconditional setting or the behavior of upstream packages themselves.
 - Keep a check to one feature, in the test file of the feature implementing the behavior, and name it after that behavior. Do not repeat what `emacs-all` checks.
 - Use the cheapest check that can observe the behavior. `expect` and `check` without a `script` only evaluate; a `check` script runs shell behavior without building Emacs. Every distinct feature set in an `emacsCheck` builds its own Emacs, so put a feature's behavioral checks that need the same features into one script.
+- Test scripts and helper executables run in Nix's minimal build environment. Do not use `#!/bin/sh` or rely on host executables; use Nix store paths such as `${pkgs.bash}/bin/bash` for interpreters and commands.
 - Prefer public APIs to private (`--`) functions of upstream packages and to nixpkgs internals.
 - Make sure a new check fails without the change it tests.
 

@@ -1,5 +1,6 @@
 {
   lib,
+  pkgs,
   platform,
   expect,
   check,
@@ -8,7 +9,8 @@
 
 ## Feature-specific checks. Each `<category>/<feature>.nix` here, mirroring
 ## `features/`, is a function of `lib`, `platform`, `expect`, `check` and
-## `emacsCheck` (see `../hosts.nix`) that returns checks made with them, named
+## `emacsCheck` (see `../hosts.nix`), plus `pkgs`, that returns checks made with
+## them, named
 ## `<feature>-<name>`. Checks are included only when their `platform` matches
 ## the current flake system.
 let
@@ -22,7 +24,7 @@ lib.mergeAttrsList (
     let
       feature = lib.removeSuffix ".nix" (baseNameOf file);
       checks = import file {
-        inherit lib platform;
+        inherit lib pkgs platform;
         check = spec: if spec.platform == platform then check spec else null;
         expect = spec: if spec.platform == platform then expect spec else null;
         emacsCheck = spec: if spec.platform == platform then emacsCheck spec else null;
