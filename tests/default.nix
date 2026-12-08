@@ -21,7 +21,7 @@ let
 in
 hosts.checks
 // import ./features {
-  inherit lib platform;
+  inherit lib pkgs platform;
   inherit (hosts) expect check emacsCheck;
 }
 // lib.mapAttrs' (name: lib.nameValuePair "ert-${name}") (
