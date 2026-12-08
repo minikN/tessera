@@ -90,7 +90,7 @@ Features cooperate through declared options and `config.globals`, not through a 
 - `user`: the complete static `globals` attrset passed to `mkFlake` (for example, `config.globals.user.user` and `.email`).
 - `platform`: `"nixos"` or `"darwin"`.
 - `wayland`, `autoloads`, and `wmControlledBar`: shared session state.
-- `apps`: shell, terminal, editor, WM, launcher, bar, and password manager commands.
+- `apps`: shell, terminal, editor, browser, WM, launcher, bar, and password manager commands.
 
 Providers contribute globals; consumers tolerate their absence. Guard optional integrations with `config.features.<other>.enable` or checks such as `apps.terminal != null`. Do not turn optional integrations into hard dependencies. Use Nix module priorities deliberately where alternative providers can set the same global.
 

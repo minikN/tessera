@@ -37,6 +37,11 @@ in
         default = null;
         description = "System editor";
       };
+      browser = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "System web browser";
+      };
       wm = mkOption {
         type = types.nullOr types.str;
         default = null;
