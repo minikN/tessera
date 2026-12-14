@@ -158,6 +158,8 @@ mkFeature {
             (global-subword-mode 1)
             (global-auto-revert-mode 1)
             (repeat-mode 1)
+            (put 'other-window 'repeat-map nil)
+            (put 'other-window-backward 'repeat-map nil)
             (pixel-scroll-precision-mode 1)
 
             (setopt copyright-names-regexp
