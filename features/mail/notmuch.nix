@@ -22,9 +22,9 @@ mkFeature {
       `unread` and `flagged` stay synchronized. Deleted, spam and trash messages
       are excluded from ordinary searches.
 
-      Run `mbsync <account>` to synchronize Maildirs and then `notmuch new` to
-      update the index and apply these rules. No background synchronization is
-      scheduled by this feature.
+      Run `mail-sync` to apply local changes, synchronize Maildirs with IMAP and
+      update the index. It runs Notmuch before and after mbsync when both are
+      enabled. No background synchronization is scheduled by this feature.
 
       Notmuch files outgoing messages in the sender's
       `accounts/<account>/sent` Maildir, including messages sent from aliases;

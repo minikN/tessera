@@ -1,11 +1,88 @@
 {
   lib,
+  pkgs,
   platform,
   expect,
   check,
   ...
 }:
 
+let
+  mockMailTool =
+    name:
+    pkgs.writeShellScriptBin name ''
+      printf '%s' ${lib.escapeShellArg name} >> "$MAIL_SYNC_LOG"
+      printf ' %s' "$@" >> "$MAIL_SYNC_LOG"
+      printf '\n' >> "$MAIL_SYNC_LOG"
+    '';
+
+  syncPackage =
+    home:
+    lib.findFirst (
+      package: package.name == "tessera-mail-sync"
+    ) (throw "The mail-sync package is missing") home.home.packages;
+
+  syncCheck =
+    {
+      imap ? true,
+      notmuch ? false,
+      accountSelection ? false,
+    }:
+    let
+      expected = lib.concatStringsSep "\n" (
+        lib.optional notmuch "notmuch new"
+        ++ lib.optional imap "mbsync -a"
+        ++ lib.optional (notmuch && imap) "notmuch new"
+      );
+    in
+    check {
+      inherit platform;
+      features.mail = {
+        enable = true;
+        imap = {
+          enable = imap;
+          package = mockMailTool "mbsync";
+        };
+        notmuch = {
+          enable = notmuch;
+          package = mockMailTool "notmuch";
+        };
+        accounts.personal = {
+          address = "user@example.com";
+          provider = "migadu";
+        };
+      };
+      assertions = { home, ... }: [
+        {
+          assertion = lib.any (package: package.name == "tessera-mail-sync") home.home.packages;
+          message = "The enabled synchronization backends do not install mail-sync";
+        }
+      ];
+      script =
+        { home, ... }: # bash
+        ''
+          export MAIL_SYNC_LOG=$TMPDIR/sync-log
+          assert_log() {
+            actual=$(cat "$MAIL_SYNC_LOG")
+            if [[ $actual != "$expected" ]]; then
+              printf 'Expected synchronization log:\n%s\nActual:\n%s\n' "$expected" "$actual" >&2
+              exit 1
+            fi
+          }
+
+          expected=${lib.escapeShellArg expected}
+          ${syncPackage home}/bin/mail-sync
+          assert_log
+          ${lib.optionalString accountSelection ''
+            : > "$MAIL_SYNC_LOG"
+            expected=${lib.escapeShellArg "notmuch new\nmbsync personal\nnotmuch new"}
+            ${syncPackage home}/bin/mail-sync personal
+            assert_log
+          ''}
+          touch $out
+        '';
+    };
+in
 {
   layout = check {
     inherit platform;
@@ -69,6 +146,36 @@
           message = "Home activation does not create the mail root and every Maildir cur/new/tmp directory";
         }
       ];
+  };
+
+  sync = syncCheck {
+    notmuch = true;
+    accountSelection = true;
+  };
+
+  sync-imap-only = syncCheck { };
+
+  sync-notmuch-only = syncCheck {
+    imap = false;
+    notmuch = true;
+  };
+
+  sync-disabled = check {
+    inherit platform;
+    features.mail = {
+      enable = true;
+      imap.enable = false;
+      accounts.personal = {
+        address = "user@example.com";
+        provider = "migadu";
+      };
+    };
+    assertions = { home, ... }: [
+      {
+        assertion = !lib.any (package: package.name == "tessera-mail-sync") home.home.packages;
+        message = "mail-sync is installed without IMAP or Notmuch synchronization";
+      }
+    ];
   };
 
   providers = check {

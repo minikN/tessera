@@ -124,6 +124,13 @@ mkFeature {
       the resulting value contains the complete effective configuration for
       other mail features to consume.
 
+      `mail-sync` runs the configured synchronization steps in the correct
+      order. With IMAP and Notmuch enabled it runs `notmuch new`, `mbsync -a`
+      and `notmuch new`, applying local tag changes before uploading them and
+      indexing remote changes afterwards. Arguments are forwarded to mbsync, so
+      `mail-sync personal` synchronizes only that account. With only one of IMAP
+      or Notmuch enabled, it runs that synchronization step alone.
+
       Set `features.mail.imap.enable = false` or
       `features.mail.smtp.enable = false` to opt out of either transport. No
       mail client is installed by this feature.
@@ -272,7 +279,12 @@ mkFeature {
     };
 
   home =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     let
       cfg = config.features.mail;
       accountList = lib.attrValues cfg.accounts;
@@ -291,10 +303,40 @@ mkFeature {
           ) (lib.attrValues account.folderPaths)
         ) accountList
       );
+      mailSyncTool = pkgs.writeShellApplication {
+        name = "tessera-mail-sync";
+        runtimeInputs =
+          lib.optional cfg.imap.enable cfg.imap.package
+          ++ lib.optional cfg.notmuch.enable cfg.notmuch.package;
+        text = # bash
+          ''
+            ${lib.optionalString cfg.notmuch.enable ''
+              notmuch new
+            ''}
+            ${lib.optionalString cfg.imap.enable ''
+              if (($# == 0)); then
+                set -- -a
+              fi
+              mbsync "$@"
+            ''}
+            ${lib.optionalString (cfg.notmuch.enable && cfg.imap.enable) ''
+              notmuch new
+            ''}
+          '';
+      };
+      mailSync = pkgs.symlinkJoin {
+        name = "tessera-mail-sync";
+        paths = [ mailSyncTool ];
+        postBuild = ''
+          ln -s tessera-mail-sync $out/bin/mail-sync
+        '';
+      };
     in
     {
       features.mail.imap.enable = lib.mkDefault true;
       features.mail.smtp.enable = lib.mkDefault true;
+
+      home.packages = lib.optional (cfg.imap.enable || cfg.notmuch.enable) mailSync;
 
       accounts.email = {
         maildirBasePath = cfg.mailDirectory;
