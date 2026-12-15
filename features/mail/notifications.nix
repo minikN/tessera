@@ -15,7 +15,7 @@ mkFeature {
       as spam and trash, do not produce notifications. Repeated indexing does
       not notify about the same messages again.
 
-      Notifications require Notmuch and enable it by default. They work with
+      Notifications require Notmuch to be enabled explicitly. They work with
       both manual `notmuch new` and `mail-sync` runs. They do not enable scheduled
       synchronization; combine them with `features.mail.scheduledSync` for
       periodic notifications. NixOS uses `notify-send` from libnotify, while
@@ -84,8 +84,6 @@ mkFeature {
       };
     in
     {
-      features.mail.notmuch.enable = lib.mkDefault true;
-
       assertions = [
         {
           assertion = config.features.mail.notmuch.enable;
