@@ -131,13 +131,23 @@ mkFeature {
       `mail-sync personal` synchronizes only that account. With only one of IMAP
       or Notmuch enabled, it runs that synchronization step alone.
 
-      Set `features.mail.imap.enable = false` or
-      `features.mail.smtp.enable = false` to opt out of either transport. No
+      Set `scheduledSync.enable = true` to run `mail-sync` every
+      `scheduledSync.interval` seconds (300 by default). This uses a systemd
+      user timer on NixOS and a launchd agent on macOS. Failures are visible in
+      `systemctl --user status mail-sync.service` or
+      `launchctl list home-manager.mail-sync`, respectively. Enable
+      `features.mail.notifications` for a summary of each new batch; notifications
+      work with manual synchronization too. Set `features.mail.imap.enable = false`
+      or `features.mail.smtp.enable = false` to opt out of either transport. No
       mail client is installed by this feature.
 
       ```nix
       features.mail = {
         enable = true;
+        scheduledSync = {
+          enable = true;
+          interval = 300;
+        };
         accounts.personal = {
           address = "jane@example.com";
           aliases = [ "alias@example.com" ];
@@ -258,6 +268,17 @@ mkFeature {
         description = "CA certificate bundle used to verify IMAP and SMTP connections, or null to use the system default";
       };
 
+      scheduledSync = {
+        enable = lib.mkEnableOption "periodic synchronization with mail-sync";
+
+        interval = mkOption {
+          type = types.ints.positive;
+          default = 300;
+          example = 600;
+          description = "Seconds between scheduled mail-sync runs";
+        };
+      };
+
       providers = mkOption {
         type = types.attrsOf types.attrs;
         default = { };
@@ -305,22 +326,19 @@ mkFeature {
       );
       mailSyncTool = pkgs.writeShellApplication {
         name = "tessera-mail-sync";
-        runtimeInputs =
-          lib.optional cfg.imap.enable cfg.imap.package
-          ++ lib.optional cfg.notmuch.enable cfg.notmuch.package;
         text = # bash
           ''
             ${lib.optionalString cfg.notmuch.enable ''
-              notmuch new
+              ${cfg.notmuch.package}/bin/notmuch new
             ''}
             ${lib.optionalString cfg.imap.enable ''
               if (($# == 0)); then
                 set -- -a
               fi
-              mbsync "$@"
+              ${cfg.imap.package}/bin/mbsync "$@"
             ''}
             ${lib.optionalString (cfg.notmuch.enable && cfg.imap.enable) ''
-              notmuch new
+              ${cfg.notmuch.package}/bin/notmuch new
             ''}
           '';
       };
@@ -331,12 +349,53 @@ mkFeature {
           ln -s tessera-mail-sync $out/bin/mail-sync
         '';
       };
+      servicePath = lib.concatStringsSep ":" (
+        [
+          "${config.home.profileDirectory}/bin"
+          "/usr/local/bin"
+          "/usr/bin"
+          "/bin"
+        ]
+        ++ lib.optional (config.globals.platform == "nixos") "/run/current-system/sw/bin"
+      );
     in
     {
       features.mail.imap.enable = lib.mkDefault true;
       features.mail.smtp.enable = lib.mkDefault true;
 
       home.packages = lib.optional (cfg.imap.enable || cfg.notmuch.enable) mailSync;
+
+      systemd.user = lib.mkIf (config.globals.platform == "nixos" && cfg.scheduledSync.enable) {
+        services.mail-sync = {
+          Unit.Description = "Synchronize mail";
+          Service = {
+            Type = "oneshot";
+            Environment = [ "PATH=${servicePath}" ];
+            ExecStart = "${mailSync}/bin/mail-sync";
+          };
+        };
+        timers.mail-sync = {
+          Unit.Description = "Periodic mail synchronization";
+          Timer = {
+            OnActiveSec = "${toString cfg.scheduledSync.interval}s";
+            OnUnitActiveSec = "${toString cfg.scheduledSync.interval}s";
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
+      };
+
+      launchd.agents.mail-sync =
+        lib.mkIf (config.globals.platform == "darwin" && cfg.scheduledSync.enable)
+          {
+            enable = true;
+            config = {
+              Label = "home-manager.mail-sync";
+              ProgramArguments = [ "${mailSync}/bin/mail-sync" ];
+              StartInterval = cfg.scheduledSync.interval;
+              RunAtLoad = false;
+              EnvironmentVariables.PATH = servicePath;
+            };
+          };
 
       accounts.email = {
         maildirBasePath = cfg.mailDirectory;
@@ -398,6 +457,10 @@ mkFeature {
             lib.attrNames cfg.accounts
           );
           message = "features.mail.account IDs must start with a letter or digit and contain only letters, digits, dots, underscores and hyphens.";
+        }
+        {
+          assertion = !cfg.scheduledSync.enable || cfg.imap.enable || cfg.notmuch.enable;
+          message = "features.mail.scheduledSync requires features.mail.imap or features.mail.notmuch.";
         }
       ];
 

@@ -178,6 +178,100 @@ in
     ];
   };
 
+  scheduler = check {
+    inherit platform;
+    features.mail = {
+      enable = true;
+      scheduledSync = {
+        enable = true;
+        interval = 600;
+      };
+      accounts.personal = {
+        address = "user@example.com";
+        provider = "migadu";
+      };
+    };
+    assertions =
+      { home, ... }:
+      if platform == "nixos" then
+        let
+          service = home.systemd.user.services.mail-sync;
+          timer = home.systemd.user.timers.mail-sync;
+        in
+        [
+          {
+            assertion = service.Service.ExecStart == [ "${syncPackage home}/bin/mail-sync" ];
+            message = "The mail-sync service does not run the unified synchronization command";
+          }
+          {
+            assertion = service.Service.Type == "oneshot";
+            message = "The mail-sync service is not a oneshot service";
+          }
+          {
+            assertion = lib.any (
+              entry: lib.hasInfix "${home.home.profileDirectory}/bin" entry
+            ) service.Service.Environment;
+            message = "The mail-sync service cannot find password commands in the Home Manager profile";
+          }
+          {
+            assertion =
+              timer.Timer.OnActiveSec == "600s"
+              && timer.Timer.OnUnitActiveSec == "600s"
+              && timer.Install.WantedBy == [ "timers.target" ];
+            message = "The mail-sync timer does not run every 600 seconds";
+          }
+        ]
+      else
+        let
+          agent = home.launchd.agents.mail-sync;
+        in
+        [
+          {
+            assertion =
+              agent.enable
+              && agent.config.ProgramArguments == [ "${syncPackage home}/bin/mail-sync" ]
+              && agent.config.StartInterval == 600
+              && !agent.config.RunAtLoad;
+            message = "The mail-sync launchd agent does not run the unified command every 600 seconds";
+          }
+          {
+            assertion = lib.hasInfix "${home.home.profileDirectory}/bin" agent.config.EnvironmentVariables.PATH;
+            message = "The mail-sync launchd agent cannot find password commands in the Home Manager profile";
+          }
+        ];
+  };
+
+  scheduler-disabled = check {
+    inherit platform;
+    features.mail = {
+      enable = true;
+      accounts.personal = {
+        address = "user@example.com";
+        provider = "migadu";
+      };
+    };
+    assertions = { home, ... }: [
+      {
+        assertion = !(home.systemd.user.timers ? mail-sync) && !(home.launchd.agents ? mail-sync);
+        message = "Scheduled mail synchronization is enabled by default";
+      }
+    ];
+  };
+
+  scheduler-without-backend = expect {
+    inherit platform;
+    features.mail = {
+      enable = true;
+      imap.enable = false;
+      scheduledSync.enable = true;
+      accounts.personal = {
+        address = "user@example.com";
+        provider = "migadu";
+      };
+    };
+    messages = [ "features.mail.scheduledSync requires features.mail.imap or features.mail.notmuch." ];
+  };
+
   providers = check {
     inherit platform;
     features.mail = {

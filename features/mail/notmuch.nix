@@ -24,7 +24,10 @@ mkFeature {
 
       Run `mail-sync` to apply local changes, synchronize Maildirs with IMAP and
       update the index. It runs Notmuch before and after mbsync when both are
-      enabled. No background synchronization is scheduled by this feature.
+      enabled. Scheduled synchronization is available through
+      `features.mail.scheduledSync` and remains disabled by default. Enable
+      `features.mail.notifications` for desktop summaries of newly indexed
+      messages.
 
       Notmuch files outgoing messages in the sender's
       `accounts/<account>/sent` Maildir, including messages sent from aliases;
