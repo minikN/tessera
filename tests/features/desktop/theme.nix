@@ -1,5 +1,6 @@
 {
   lib,
+  pkgs,
   expect,
   check,
   ...
@@ -18,6 +19,70 @@ in
       polarity = "dark";
     };
     messages = [ ''features.theme.scheme has no "dark" variant, which polarity = "dark" needs.'' ];
+  };
+  macos-dark = check {
+    platform = "darwin";
+    features.theme = {
+      enable = true;
+      polarity = "dark";
+    };
+    assertions =
+      { config, ... }:
+      [
+        {
+          assertion = config.system.defaults.NSGlobalDomain.AppleInterfaceStyle == "Dark";
+          message = "dark polarity enables the macOS dark appearance";
+        }
+        {
+          assertion = config.system.defaults.NSGlobalDomain.AppleInterfaceStyleSwitchesAutomatically == false;
+          message = "a fixed polarity disables automatic macOS appearance switching";
+        }
+      ];
+  };
+  macos-light = check {
+    platform = "darwin";
+    features.theme = {
+      enable = true;
+      polarity = "light";
+    };
+    assertions =
+      { config, ... }:
+      [
+        {
+          assertion = config.system.defaults.NSGlobalDomain.AppleInterfaceStyle == null;
+          message = "light polarity does not set the macOS dark appearance";
+        }
+        {
+          assertion = config.system.defaults.NSGlobalDomain.AppleInterfaceStyleSwitchesAutomatically == false;
+          message = "a fixed polarity disables automatic macOS appearance switching";
+        }
+      ];
+    script =
+      { config, ... }:
+      # bash
+      ''
+        defaults() {
+          printf '%s\n' "$*" > "$LOG"
+        }
+        id() {
+          printf '501\n'
+        }
+        launchctl() {
+          shift 2
+          "$@"
+        }
+        sudo() {
+          while [[ $1 != -- ]]; do shift; done
+          shift
+          "$@"
+        }
+        export -f defaults id launchctl sudo
+        export LOG=$TMPDIR/defaults.log
+
+        ${pkgs.bash}/bin/bash -c ${lib.escapeShellArg config.system.activationScripts.postActivation.text}
+
+        [[ $(<"$LOG") == "delete -g AppleInterfaceStyle" ]]
+      '';
   };
   toggle-without-other-polarity = expect {
     platform = "nixos";

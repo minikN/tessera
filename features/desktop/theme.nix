@@ -90,6 +90,10 @@ mkFeature {
         installs `toggle-theme` (also as a desktop entry), which switches
         between light and dark at runtime without asking for a password
     '';
+    darwin = ''
+      - `polarity` sets the macOS appearance and disables automatic light/dark
+        switching. Log out and back in after changing it
+    '';
   };
 
   options =
@@ -168,6 +172,27 @@ mkFeature {
       };
 
       enableToggle = mkEnableOption "runtime light/dark switch (NixOS only)";
+    };
+
+  darwin =
+    { config, ... }:
+    let
+      cfg = config.features.theme;
+      user = lib.escapeShellArg config.system.primaryUser;
+    in
+    {
+      system.defaults.NSGlobalDomain = {
+        AppleInterfaceStyle = if cfg.polarity == "dark" then "Dark" else null;
+        AppleInterfaceStyleSwitchesAutomatically = false;
+      };
+
+      system.activationScripts.postActivation.text = lib.mkIf (cfg.polarity == "light") (
+        lib.mkAfter # bash
+          ''
+            launchctl asuser "$(id -u -- ${user})" sudo --user=${user} -- \
+              defaults delete -g AppleInterfaceStyle 2>/dev/null || true
+          ''
+      );
     };
 
   nixos =
