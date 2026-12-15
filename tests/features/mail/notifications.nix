@@ -18,10 +18,12 @@ in
     inherit platform;
     features.mail = {
       enable = true;
-      notmuch.enable = true;
-      notifications = {
+      notmuch = {
         enable = true;
-        package = notifier;
+        notifications = {
+          enable = true;
+          package = notifier;
+        };
       };
       accounts.personal = {
         address = "user@example.com";
@@ -104,13 +106,15 @@ in
     inherit platform;
     features.mail = {
       enable = true;
-      notmuch.enable = false;
-      notifications.enable = true;
+      notmuch = {
+        enable = false;
+        notifications.enable = true;
+      };
       accounts.personal = {
         address = "user@example.com";
         provider = "migadu";
       };
     };
-    messages = [ "features.mail.notifications requires features.mail.notmuch." ];
+    messages = [ "features.mail.notmuch.notifications requires features.mail.notmuch to be enabled." ];
   };
 }

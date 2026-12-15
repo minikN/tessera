@@ -3,6 +3,7 @@
 mkFeature {
   name = [
     "mail"
+    "notmuch"
     "notifications"
   ];
 
@@ -24,8 +25,10 @@ mkFeature {
       ```nix
       features.mail = {
         enable = true;
-        notmuch.enable = true;
-        notifications.enable = true;
+        notmuch = {
+          enable = true;
+          notifications.enable = true;
+        };
         scheduledSync.enable = true;
       };
       ```
@@ -51,7 +54,7 @@ mkFeature {
       ...
     }:
     let
-      cfg = config.features.mail.notifications;
+      cfg = config.features.mail.notmuch.notifications;
       notificationCommand =
         if config.globals.platform == "darwin" then
           ''${cfg.package}/bin/terminal-notifier -title "$title" -message "$body"''
@@ -84,13 +87,6 @@ mkFeature {
       };
     in
     {
-      assertions = [
-        {
-          assertion = config.features.mail.notmuch.enable;
-          message = "features.mail.notifications requires features.mail.notmuch.";
-        }
-      ];
-
       programs.notmuch.hooks.postNew = lib.mkBefore "${notificationScript}/bin/tessera-mail-notify";
     };
 }

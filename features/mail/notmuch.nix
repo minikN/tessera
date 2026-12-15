@@ -26,7 +26,7 @@ mkFeature {
       update the index. It runs Notmuch before and after mbsync when both are
       enabled. Scheduled synchronization is available through
       `features.mail.scheduledSync` and remains disabled by default. Enable
-      `features.mail.notifications` for desktop summaries of newly indexed
+      `features.mail.notmuch.notifications` for desktop summaries of newly indexed
       messages.
 
       Notmuch files outgoing messages in the sender's

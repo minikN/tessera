@@ -136,7 +136,7 @@ mkFeature {
       user timer on NixOS and a launchd agent on macOS. Failures are visible in
       `systemctl --user status mail-sync.service` or
       `launchctl list home-manager.mail-sync`, respectively. Enable
-      `features.mail.notifications` for a summary of each new batch; notifications
+      `features.mail.notmuch.notifications` for a summary of each new batch; notifications
       work with manual synchronization too. Set `features.mail.imap.enable = false`
       or `features.mail.smtp.enable = false` to opt out of either transport. No
       mail client is installed by this feature.

@@ -30,7 +30,7 @@ let
   enablePath = optionPath ++ [ "enable" ];
   niceName = concatStringsSep "." fname;
 
-  requiredNames = lib.optional (builtins.length fname > 1) (lib.init fname);
+  requiredNames = lib.genList (n: lib.take (n + 1) fname) (builtins.length fname - 1);
 
   ## Whether the feature works on `platform`
   supports =

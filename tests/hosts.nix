@@ -7,7 +7,7 @@
 }:
 
 ## Evaluates hosts built from tessera's features alone, without building them:
-## a bare host, one per feature with only that feature (and its parent)
+## a bare host, one per feature with only that feature (and its parents)
 ## enabled, and one with all of them and all their boolean options that are
 ## off by default turned on, each on NixOS and macOS. The bare and
 ## all hosts are evaluated as standalone home-manager configurations too.
@@ -47,7 +47,7 @@ let
 
   nameOf = f: lib.concatStringsSep "." (lib.toList f.name);
 
-  ## `features` setting of a host that enables `f` and its parent
+  ## `features` setting of a host that enables `f` and its parents
   enableFeature =
     f:
     lib.foldl' lib.recursiveUpdate { } (
