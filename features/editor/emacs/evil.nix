@@ -42,7 +42,7 @@ mkFeature {
       |------|---------|
       | `u`, `C-r` in normal state | undo, redo |
       | `C-u` in normal state | scroll up |
-      | `C-M-u` | universal argument |
+      | `M-U` | universal argument |
       | `Escape` | quit the current prompt or key sequence |
       | `C-g` in insert state | return to normal state |
       | `C-h` in insert state | delete backward, joining lines at the start |
@@ -181,7 +181,7 @@ mkFeature {
           ;; Evil Collection sets its initial states when each mode is loaded
           (add-hook 'evil-collection-setup-hook #'tessera-evil--set-initial-states)
 
-          (keymap-global-set "C-M-u" #'universal-argument)
+          (keymap-global-set "M-U" #'universal-argument)
           (keymap-global-set "<escape>" #'keyboard-escape-quit)
           (keymap-global-set "<lwindow-j>" #'ignore)
           (keymap-global-set "<lwindow-k>" #'ignore)

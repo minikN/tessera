@@ -77,7 +77,7 @@ in
             (error "j and k do not move by screen lines")))
 
         (tessera-test-expect 'text-mode "foo" ">>" (concat (make-string tab-width ?\s) "foo"))
-        (tessera-test-expect 'text-mode "abcdef" "C-M-u x" "ef")
+        (tessera-test-expect 'text-mode "abcdef" "M-U x" "ef")
 
         ;; Window layout undo and redo
         (delete-other-windows)

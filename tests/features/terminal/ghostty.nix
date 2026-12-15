@@ -49,7 +49,7 @@
           (let ((ghostel-kill-buffer-on-exit nil)
                 ;; The build sandbox does not permit /usr/bin/login on macOS.
                 (ghostel-macos-login-shell nil))
-            (execute-kbd-macro (kbd "C-M-u C-c a t")))
+            (execute-kbd-macro (kbd "M-U C-c a t")))
           (unless (eq (window-parameter (selected-window) 'window-side) 'bottom)
             (error "The application terminal did not use the bottom side window"))
           (setq-local ghostel-kill-buffer-on-exit nil)
@@ -80,7 +80,7 @@
           (let ((buffer
                  (save-window-excursion
                    (let ((ghostel-macos-login-shell nil))
-                     (execute-kbd-macro (kbd "C-M-u C-x p t")))
+                     (execute-kbd-macro (kbd "M-U C-x p t")))
                    (current-buffer))))
             (with-current-buffer buffer
               (unless (and (derived-mode-p 'ghostel-mode)
