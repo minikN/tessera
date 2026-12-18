@@ -10,9 +10,9 @@ mkFeature {
     summary = "Bluetooth with BlueZ and Blueman";
     description = ''
       Enables BlueZ and powers adapters on boot. When a window manager is
-      configured, blueman is enabled. Set `powerOnBoot = false` to leave
-      adapters powered off. `settings` adds BlueZ `main.conf` settings by
-      section.
+      configured, Blueman is enabled and its applet starts with the graphical
+      session. Set `powerOnBoot = false` to leave adapters powered off.
+      `settings` adds BlueZ `main.conf` settings by section.
 
       ```nix
       features.bluetooth = {
@@ -43,15 +43,24 @@ mkFeature {
     };
 
   nixos =
-    { config, ... }:
+    { config, pkgs, ... }:
     let
       cfg = config.features.bluetooth;
+      enableBlueman = config.globals.apps.wm != null;
     in
     {
       hardware.bluetooth = {
         enable = true;
         inherit (cfg) package powerOnBoot settings;
       };
-      services.blueman.enable = config.globals.apps.wm != null;
+      services.blueman.enable = enableBlueman;
+      systemd.user.services.blueman-applet = lib.mkIf enableBlueman {
+        description = "Blueman applet";
+        serviceConfig.ExecStart = [
+          ""
+          "${pkgs.blueman}/bin/blueman-applet"
+        ];
+        wantedBy = [ "graphical-session.target" ];
+      };
     };
 }

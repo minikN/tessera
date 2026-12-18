@@ -1,4 +1,4 @@
-{ check, ... }:
+{ lib, check, ... }:
 
 {
   defaults = check {
@@ -15,6 +15,10 @@
           assertion = !config.services.blueman.enable;
           message = "Blueman is disabled without a window manager";
         }
+        {
+          assertion = !(config.systemd.user.services ? blueman-applet);
+          message = "The Blueman applet does not start without a window manager";
+        }
       ];
   };
 
@@ -26,10 +30,21 @@
     };
     assertions =
       { config, ... }:
+      let
+        service = config.systemd.user.services.blueman-applet;
+        unit = config.systemd.user.units."blueman-applet.service";
+      in
       [
         {
           assertion = config.services.blueman.enable;
           message = "Blueman is enabled with a window manager";
+        }
+        {
+          assertion =
+            lib.hasInfix "ExecStart=\nExecStart=" unit.text
+            && lib.hasSuffix "/bin/blueman-applet" (builtins.elemAt service.serviceConfig.ExecStart 1)
+            && service.wantedBy == [ "graphical-session.target" ];
+          message = "The Blueman applet replaces the packaged command and starts with the graphical session";
         }
       ];
   };
