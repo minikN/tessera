@@ -157,10 +157,12 @@ mkFeature {
             class Logic(TesseraLogic, TypeScriptLogic):
                 async def on_client_response(self, method, request_params, response_payload, is_error, server):
                     await super().on_client_response(method, request_params, response_payload, is_error, server)
-                    # Let ESLint format the projects that don't have a formatter
+                    # Lint every file of the projects that use ESLint, and let it
+                    # format the projects that don't have a formatter
                     if method == "workspace/configuration" and not is_error and "eslint" in server.name.lower():
                         for item in response_payload:
                             if isinstance(item, dict) and "validate" in item:
+                                item["validate"] = "on"
                                 item["format"] = True
 
 
