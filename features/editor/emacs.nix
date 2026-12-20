@@ -95,6 +95,13 @@ mkFeature {
             "run mkdir -p ${lib.escapeShellArg "${stateDir}/auto-save"} ${lib.escapeShellArg "${stateDir}/lock"}";
       }
 
+      (lib.mkIf (!isDarwin && config.sshAuthSock.enable) {
+        systemd.user.services.emacs.Unit = {
+          After = [ "set-SSH_AUTH_SOCK.service" ];
+          Wants = [ "set-SSH_AUTH_SOCK.service" ];
+        };
+      })
+
       (mkElispConfig pkgs {
         name = "tessera-emacs";
         summary = "Base Emacs configuration";
