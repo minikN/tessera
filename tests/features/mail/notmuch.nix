@@ -247,6 +247,7 @@ in
       emacs.evil.enable = true;
       emacs.keymaps.enable = true;
       emacs.window-management.enable = true;
+      gnupg.enable = true;
       mail = {
         enable = true;
         notmuch.enable = true;
@@ -263,12 +264,17 @@ in
                      (string-prefix-p "/nix/store/" sendmail-program)
                      (file-executable-p sendmail-program))
           (error "Notmuch does not send through the configured msmtp executable"))
+        (unless (and (stringp epg-gpg-program)
+                     (string-prefix-p "/nix/store/" epg-gpg-program)
+                     (file-executable-p epg-gpg-program))
+          (error "Notmuch does not sign through the configured GPG executable"))
         (unless (equal message-sendmail-extra-arguments '("--read-envelope-from"))
           (error "msmtp is not asked to select the account from the envelope sender"))
 
         (let* ((mail-root (expand-file-name "mail" temporary-file-directory))
                (config (expand-file-name "notmuch-config" temporary-file-directory))
                (capture (expand-file-name "capture-sendmail" temporary-file-directory))
+               (gnupg-home (expand-file-name "gnupg" temporary-file-directory))
                (sent-dir (expand-file-name "accounts/personal/sent" mail-root)))
           (dolist (folder '("inbox" "sent" "drafts" "archive" "trash" "spam"))
             (dolist (part '("cur" "new" "tmp"))
@@ -290,6 +296,16 @@ in
           (setenv "NOTMUCH_CONFIG" config)
           (unless (zerop (call-process notmuch-command nil nil nil "new" "--no-hooks"))
             (error "Could not initialize the test Notmuch database"))
+          (make-directory gnupg-home t)
+          (set-file-modes gnupg-home #o700)
+          (setenv "GNUPGHOME" gnupg-home)
+          (dolist (identity '("User <user@example.com>" "Alias <alias@example.com>"))
+            (unless (zerop (call-process epg-gpg-program nil nil nil
+                                         "--batch" "--yes" "--no-tty"
+                                         "--pinentry-mode" "loopback" "--passphrase" ""
+                                         "--quick-generate-key" identity
+                                         "default" "default" "never"))
+              (error "Could not generate a test key for %s" identity)))
 
           (execute-kbd-macro (kbd "C-c a m"))
           (unless (derived-mode-p 'notmuch-hello-mode)
@@ -389,6 +405,32 @@ in
                              (insert-file-contents (car sent-files))
                              (buffer-string)))
               (error "The transmitted and filed messages differ")))
+          (let ((signed-message (with-temp-buffer
+                                  (insert-file-contents (expand-file-name "sent-message"
+                                                                          temporary-file-directory))
+                                  (buffer-string))))
+            (unless (and (string-match-p "Content-Type: multipart/signed" signed-message)
+                         (string-match-p "-----BEGIN PGP SIGNATURE-----" signed-message))
+              (error "Sending did not produce a PGP/MIME-signed message")))
+          (let ((alias-fingerprint
+                 (with-temp-buffer
+                   (call-process epg-gpg-program nil t nil
+                                 "--batch" "--with-colons" "--list-keys" "alias@example.com")
+                   (goto-char (point-min))
+                   (unless (re-search-forward "^fpr:" nil t)
+                     (error "Could not find the alias key fingerprint"))
+                   (nth 9 (split-string (thing-at-point 'line t) ":"))))
+                (verification
+                 (with-temp-buffer
+                   (call-process notmuch-command nil t nil
+                                 "show" "--format=json" "--verify"
+                                 "tag:sent and from:alias@example.com")
+                   (buffer-string))))
+            (unless (and (string-match-p "\"status\": \"good\"" verification)
+                         (string-match-p (format "\"fingerprint\": \"%s\"" alias-fingerprint)
+                                         verification))
+              (error "The sent message does not have a valid signature from the alias key:\n%s"
+                     verification)))
           (unless (string= (with-temp-buffer
                              (call-process notmuch-command nil t nil
                                            "count" "tag:sent and from:alias@example.com")
@@ -396,7 +438,48 @@ in
                            "1")
             (error "The filed message was not indexed with its sent tag")))
 
-        (princ "Notmuch sending, alias Fcc and application key are correct\n")
+        (princ "Notmuch sending, alias Fcc, signing and application key are correct\n")
+      '';
+  };
+
+  emacs-unsigned = emacsCheck {
+    inherit platform;
+    features = {
+      emacs.enable = true;
+      mail = {
+        enable = true;
+        notmuch.enable = true;
+        accounts.personal = {
+          address = "user@example.com";
+          provider = "migadu";
+        };
+      };
+    };
+    script = # elisp
+      ''
+        (require 'notmuch-mua)
+        (let ((capture (expand-file-name "capture-sendmail" temporary-file-directory))
+              (message-file (expand-file-name "sent-message" temporary-file-directory))
+              (notmuch-fcc-dirs nil))
+          (with-temp-file capture
+            (insert "#!${pkgs.bash}/bin/bash\n"
+                    (format "${pkgs.coreutils}/bin/cat > %s\n"
+                            (shell-quote-argument message-file))))
+          (set-file-modes capture #o700)
+          (setq sendmail-program capture)
+          (notmuch-mua-mail "recipient@example.net" "Unsigned test"
+                            '((From . "User <user@example.com>"))
+                            nil #'switch-to-buffer)
+          (insert "A message without GnuPG.\n")
+          (notmuch-mua-send-and-exit)
+          (let ((message (with-temp-buffer
+                           (insert-file-contents message-file)
+                           (buffer-string))))
+            (unless (string-match-p "A message without GnuPG" message)
+              (error "Sending without GnuPG lost the message body"))
+            (when (or (string-match-p "multipart/signed" message)
+                      (string-match-p "BEGIN PGP SIGNATURE" message))
+              (error "Notmuch signed a message without the GnuPG feature"))))
       '';
   };
 }

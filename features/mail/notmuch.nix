@@ -50,7 +50,8 @@ mkFeature {
       first, and the hello buffer omits the logo. With window management enabled,
       Notmuch's `view-mode` help opens in the right side window alongside the
       other documentation buffers. Composing uses msmtp when `mail.smtp` is
-      enabled.
+      enabled. When the `gnupg` feature is enabled, outgoing messages are
+      signed with PGP/MIME, using the key matching the sender address or alias.
 
       ```nix
       features.mail = {
@@ -278,6 +279,8 @@ mkFeature {
               (defvar message-sendmail-envelope-from)
               (defvar message-sendmail-extra-arguments)
               (defvar message-sendmail-f-is-evil)
+              (defvar epg-gpg-program)
+              (defvar mml-secure-openpgp-sign-with-sender)
               (defvar sendmail-program)
               (defvar notmuch-command)
               (defvar notmuch-fcc-dirs)
@@ -288,6 +291,8 @@ mkFeature {
               (defvar tessera-app-map)
               (declare-function evil-define-key* "evil-core")
               (declare-function message-send-mail-with-sendmail "message")
+              (declare-function epg-find-configuration "epg-config")
+              (declare-function mml-secure-message-sign-pgpmime "mml-sec")
               (declare-function notmuch "notmuch")
               (declare-function notmuch-help "notmuch-lib")
               (declare-function notmuch-substitute-command-keys "notmuch-lib")
@@ -300,6 +305,12 @@ mkFeature {
                       message-sendmail-extra-arguments '("--read-envelope-from")
                       message-sendmail-envelope-from nil
                       message-sendmail-f-is-evil t)
+              ''}
+              ${lib.optionalString config.features.gnupg.enable ''
+                (customize-set-variable 'epg-gpg-program "${config.programs.gpg.package}/bin/gpg")
+                (epg-find-configuration 'OpenPGP t)
+                (setq mml-secure-openpgp-sign-with-sender t)
+                (add-hook 'message-send-hook #'mml-secure-message-sign-pgpmime)
               ''}
 
               (defun tessera-notmuch-help ()
