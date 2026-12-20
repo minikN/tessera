@@ -118,10 +118,28 @@ mkFeature {
         description = "Keybindings merged over the defaults: an attrset, or a function of `{ modifier, left, right, up, down, apps, ... }`";
       };
 
-      extraConfig = mkOption {
+      extraSettings = mkOption {
         type = types.attrs;
         default = { };
-        description = "Extra fields recursively merged into the sway config";
+        description = "Extra settings recursively merged into the sway config";
+        example = lib.literalExpression ''
+          {
+            gaps = 20;
+          }
+        '';
+
+      };
+
+      extraConfig = mkOption {
+        type = types.str;
+        default = "";
+        description = "Extra configuration getting added to the sway config verbatim";
+        example = lib.literalExpression ''
+          \'\'
+            bindswitch --locked lid:on output eDP-1 disable
+            bindswitch --locked lid:off output eDP-1 enable
+          \'\'
+        '';
       };
     };
 
@@ -183,6 +201,8 @@ mkFeature {
           base = true;
           gtk = true;
         };
+
+        extraConfig = cfg.extraConfig;
 
         extraSessionCommands = # bash
           ''
@@ -315,7 +335,7 @@ mkFeature {
             }
             // cfg.keybindings
           );
-        } cfg.extraConfig;
+        } cfg.extraSettings;
       };
     };
 }
