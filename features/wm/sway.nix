@@ -30,8 +30,11 @@ mkFeature {
       - **Bar:** with `useGlobalBar`, Sway starts the bar in `globals.apps.bar`
         itself (`extraGlobalBarSettings` adds to its settings)
 
-      `keybindings` adds or overrides keys and can use the same parameters;
-      `extraConfig` is merged into the Sway configuration.
+      `keybindings` adds or overrides keys and can use the same parameters.
+      `extraSettings` is recursively merged into home-manager's Sway settings
+      (`wayland.windowManager.sway.config`), taking precedence over the values
+      this feature sets; `extraConfig` is appended to the Sway configuration
+      file verbatim.
 
       ```nix
       features = {
@@ -121,13 +124,13 @@ mkFeature {
       extraSettings = mkOption {
         type = types.attrs;
         default = { };
-        description = "Extra settings recursively merged into the sway config";
+        description = "Settings recursively merged into `wayland.windowManager.sway.config`, taking precedence over the feature's own";
         example = lib.literalExpression ''
           {
-            gaps = 20;
+            gaps.outer = 20;
+            window.border = 4;
           }
         '';
-
       };
 
       extraConfig = mkOption {
@@ -334,8 +337,9 @@ mkFeature {
               "${cfg.modifier}+b" = "bar mode toggle";
             }
             // cfg.keybindings
+            // cfg.extraSettings.keybindings or { }
           );
-        } cfg.extraSettings;
+        } (removeAttrs cfg.extraSettings [ "keybindings" ]);
       };
     };
 }

@@ -82,6 +82,42 @@
         }
       ];
   };
+  ## Regression: `recursiveUpdate` put keys inside the `mkOptionDefault`
+  ## wrapping the keybindings, where the module system dropped them
+  extra-settings = check {
+    platform = "nixos";
+    features.sway = {
+      enable = true;
+      extraSettings = {
+        keybindings."Mod4+n" = "exec foo";
+        window.border = 4;
+        gaps.outer = 5;
+      };
+    };
+    assertions =
+      { home, ... }:
+      let
+        sway = home.wayland.windowManager.sway.config;
+      in
+      [
+        {
+          assertion = (sway.keybindings."Mod4+n" or null) == "exec foo";
+          message = "extraSettings adds keybindings";
+        }
+        {
+          assertion = (sway.keybindings."Mod4+h" or null) == "focus left";
+          message = "extraSettings keeps the default keybindings";
+        }
+        {
+          assertion = sway.window.border == 4;
+          message = "extraSettings overrides the feature's settings";
+        }
+        {
+          assertion = sway.gaps.outer == 5 && sway.gaps.inner == 12;
+          message = "extraSettings merges into nested settings";
+        }
+      ];
+  };
   global-bar-without-bar = expect {
     platform = "nixos";
     features.sway = {
