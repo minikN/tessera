@@ -102,6 +102,7 @@ let
     home-manager.useUserPackages = true;
     home-manager.backupFileExtension = "backup";
     home-manager.users.${user}.imports = homeModules;
+    home-manager.extraSpecialArgs = { inherit inputs globals; };
   };
 
   systemModules = [
